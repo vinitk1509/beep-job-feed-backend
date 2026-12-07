@@ -1,9 +1,39 @@
 from fastapi.testclient import TestClient
 
+import jobfeed.api as api_module
 from jobfeed.api import app
-from jobfeed.feed import is_fresher
+from jobfeed.feed import is_fresher, load
 
 client = TestClient(app)
+
+
+def test_root_landing_page():
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    body = resp.text
+    assert "Beep Job Feed API" in body
+    assert 'href="/docs"' in body
+    assert "https://github.com/vinitk1509/beep-job-feed-backend" in body
+    actual_count = len(load(api_module.DATA_PATH))
+    assert str(actual_count) in body
+
+
+def test_health_endpoint_ok():
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["service"] == "Beep Job Feed API"
+    assert data["jobs_loaded"] == len(load(api_module.DATA_PATH))
+
+
+def test_health_endpoint_unhealthy_when_dataset_inaccessible(monkeypatch, tmp_path):
+    monkeypatch.setattr(api_module, "DATA_PATH", tmp_path / "missing.json")
+    resp = client.get("/health")
+    assert resp.status_code == 503
+    data = resp.json()
+    assert data["status"] != "ok"
 
 
 def test_get_jobs_returns_200_and_list():
